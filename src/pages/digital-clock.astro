@@ -89,12 +89,13 @@
   clock.style.setProperty('--font', FONTS[parseEnum(q, 'font', Object.keys(FONTS) as (keyof typeof FONTS)[], 'sans')]);
   const accent = parseColor(q, 'accent', undefined);
   if (accent) clock.style.setProperty('--accent', accent);
-  clock.style.setProperty('--chars', String(5 + (format.seconds ? 3 : 0) + (format.h12 ? 2 : 0)));
 
   onEverySecond(() => {
     const t = getClockTime(new Date(), format);
     hm.textContent = `${t.hours}:${t.minutes}`;
     s.textContent = t.seconds && `:${t.seconds}`;
     p.textContent = t.period;
+    // Size from what is actually rendered, so markup changes cannot drift from the layout.
+    clock.style.setProperty('--chars', String(clock.textContent!.length));
   });
 </script>
