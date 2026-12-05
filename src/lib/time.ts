@@ -42,3 +42,25 @@ export function onEverySecond(fn: () => void): () => void {
   tick();
   return () => clearTimeout(timer);
 }
+
+export interface CalendarDay {
+  year: number;
+  /** 1-12 */
+  month: number;
+  day: number;
+}
+
+/** The calendar date it currently is in the requested zone (undefined = viewer's local zone). */
+export function getCalendarDay(date: Date, timeZone?: string): CalendarDay {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(date);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return { year: get('year'), month: get('month'), day: get('day') };
+}
+
+/** Day-of-month numbers for a month grid; null pads the cells before the 1st. `weekStart` 0 = Sunday, 1 = Monday. */
+export function getMonthCells(year: number, month: number, weekStart: 0 | 1): (number | null)[] {
+  const first = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+  const length = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const lead = (first - weekStart + 7) % 7;
+  return [...Array<null>(lead).fill(null), ...Array.from({ length }, (_, i) => i + 1)];
+}

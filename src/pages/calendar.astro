@@ -1,0 +1,141 @@
+---
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Calendar</title>
+  </head>
+  <body>
+    <main id="calendar">
+      <h1 id="title"></h1>
+      <div id="grid" role="grid"></div>
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --fg: #111;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: #fff;
+    }
+  }
+  :root[data-theme='light'] {
+    --fg: #111;
+  }
+  :root[data-theme='dark'] {
+    --fg: #fff;
+  }
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+  }
+  #calendar {
+    height: 100%;
+    box-sizing: border-box;
+    padding: 0.5em;
+    display: flex;
+    flex-direction: column;
+    color: var(--fg);
+    font-family: var(--font, system-ui, sans-serif);
+    /* 7 columns across, up to 8 rows (title, weekdays, 6 weeks) down */
+    font-size: min(calc(100vw / 14), calc(100vh / 12));
+  }
+  #title {
+    margin: 0 0 0.3em;
+    font-size: 1.1em;
+    font-weight: 600;
+    text-align: center;
+  }
+  #grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    grid-auto-rows: 1fr;
+    text-align: center;
+    align-items: center;
+    font-variant-numeric: tabular-nums;
+  }
+  #grid .wd {
+    opacity: 0.55;
+    font-size: 0.7em;
+    text-transform: uppercase;
+  }
+  #grid .today {
+    justify-self: center;
+    min-width: 1.6em;
+    line-height: 1.6em;
+    border-radius: 999px;
+    background: var(--accent, var(--fg));
+    color: var(--on-accent, Canvas);
+    font-weight: 600;
+  }
+</style>
+
+<script>
+  import { parseColor, parseEnum, parseTimeZone } from '../lib/params';
+  import { getCalendarDay, getMonthCells, onEverySecond } from '../lib/time';
+
+  const FONTS = {
+    sans: 'system-ui, sans-serif',
+    serif: 'Georgia, "Times New Roman", serif',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    rounded: 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif',
+  } as const;
+  const THEMES = ['auto', 'light', 'dark'] as const;
+
+  const q = new URLSearchParams(location.search);
+  const timeZone = parseTimeZone(q, 'tz');
+  const weekStart = parseEnum(q, 'week', ['sun', 'mon'], 'sun') === 'mon' ? 1 : 0;
+  const root = document.documentElement;
+  const cal = document.getElementById('calendar')!;
+  const title = document.getElementById('title')!;
+  const grid = document.getElementById('grid')!;
+
+  const theme = parseEnum(q, 'theme', THEMES, 'auto');
+  if (theme !== 'auto') root.dataset.theme = theme;
+  cal.style.setProperty('--font', FONTS[parseEnum(q, 'font', Object.keys(FONTS) as (keyof typeof FONTS)[], 'sans')]);
+  const accent = parseColor(q, 'accent', undefined);
+  if (accent) {
+    cal.style.setProperty('--accent', accent);
+    cal.style.setProperty('--on-accent', '#fff');
+  }
+
+  // Weekday names for the viewer's locale, Sunday first (2023-01-01 was a Sunday).
+  const weekdays = Array.from({ length: 7 }, (_, i) =>
+    new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2023, 0, 1 + ((i + weekStart) % 7)))),
+  );
+
+  let shown = '';
+  onEverySecond(() => {
+    const today = getCalendarDay(new Date(), timeZone);
+    const key = `${today.year}-${today.month}-${today.day}`;
+    if (key === shown) return; // only redraw when the date changes
+    shown = key;
+
+    title.textContent = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+      new Date(Date.UTC(today.year, today.month - 1, 1)),
+    );
+    grid.replaceChildren(
+      ...weekdays.map((w) => Object.assign(document.createElement('div'), { className: 'wd', textContent: w })),
+      ...getMonthCells(today.year, today.month, weekStart).map((d) => {
+        const cell = document.createElement('div');
+        if (d) cell.textContent = String(d);
+        if (d === today.day) {
+          cell.className = 'today';
+          cell.setAttribute('aria-current', 'date');
+        }
+        return cell;
+      }),
+    );
+  });
+</script>
