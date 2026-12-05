@@ -1,0 +1,133 @@
+---
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Customize Life Progress</title>
+  </head>
+  <body>
+    <main>
+      <h1>Life Progress</h1>
+      <div id="stage"><iframe id="preview" title="Life progress preview"></iframe></div>
+
+      <form id="controls">
+        <label>Birth date <input type="date" name="birth" value="2000-01-01" required /></label>
+        <label>Life expectancy (years) <input type="number" name="age" min="1" max="130" value="80" /></label>
+        <label>Theme
+          <select name="theme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
+        </label>
+        <label class="check"><input type="checkbox" name="useAccent" /> Custom bar colour
+          <input type="color" name="accent" value="#2383e2" disabled />
+        </label>
+      </form>
+
+      <p><input id="link" type="text" readonly aria-label="Embed link" /></p>
+      <button id="copy" type="button">Copy embed link</button>
+      <span id="status" role="status"></span>
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  body {
+    margin: 0;
+    font: 16px/1.4 system-ui, sans-serif;
+  }
+  main {
+    max-width: 40rem;
+    margin: 0 auto;
+    padding: 1rem;
+  }
+  #stage {
+    height: 12rem;
+    border: 1px solid #8884;
+    border-radius: 0.5rem;
+    background: Canvas;
+    color-scheme: light dark;
+  }
+  #stage[data-theme='light'] {
+    background: #fff;
+  }
+  #stage[data-theme='dark'] {
+    background: #191919;
+  }
+  #preview {
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+  #controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 0.75rem;
+    margin: 1rem 0;
+  }
+  #controls label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  #controls label.check {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  select,
+  input[type='text'],
+  input[type='date'],
+  input[type='number'],
+  button {
+    font: inherit;
+    padding: 0.5rem;
+    min-height: 2.75rem;
+    box-sizing: border-box;
+  }
+  input[type='text'] {
+    width: 100%;
+  }
+</style>
+
+<script>
+  const form = document.getElementById('controls') as HTMLFormElement;
+  const stage = document.getElementById('stage')!;
+  const preview = document.getElementById('preview') as HTMLIFrameElement;
+  const link = document.getElementById('link') as HTMLInputElement;
+  const status = document.getElementById('status')!;
+  const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+
+  /** Only options that differ from the widget's defaults go in the URL; birth is always needed. */
+  function widgetUrl(): string {
+    const q = new URLSearchParams();
+    if (field('birth').value) q.set('birth', field('birth').value);
+    if (field('age').value && field('age').value !== '80') q.set('age', field('age').value);
+    if (field('theme').value !== 'auto') q.set('theme', field('theme').value);
+    if (field('useAccent').checked) q.set('accent', field('accent').value.slice(1));
+    const qs = q.toString();
+    return `${location.origin}/life-progress${qs ? `?${qs}` : ''}`;
+  }
+
+  function update() {
+    field('accent').disabled = !field('useAccent').checked;
+    stage.dataset.theme = field('theme').value;
+    const url = widgetUrl();
+    link.value = url;
+    if (preview.src !== url) preview.src = url;
+    status.textContent = '';
+  }
+
+  form.addEventListener('input', update);
+  update();
+
+  document.getElementById('copy')!.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(link.value);
+      status.textContent = 'Copied!';
+    } catch {
+      link.select();
+      status.textContent = 'Press Ctrl/Cmd+C to copy.';
+    }
+  });
+</script>
