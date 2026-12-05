@@ -1,0 +1,124 @@
+---
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Countdown</title>
+  </head>
+  <body>
+    <main id="countdown">
+      <p id="label"></p>
+      <div id="units" role="timer" aria-live="off">
+        <div><span id="d"></span><small>days</small></div>
+        <div><span id="h"></span><small>hours</small></div>
+        <div><span id="m"></span><small>min</small></div>
+        <div><span id="s"></span><small>sec</small></div>
+      </div>
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --fg: #111;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: #fff;
+    }
+  }
+  :root[data-theme='light'] {
+    --fg: #111;
+  }
+  :root[data-theme='dark'] {
+    --fg: #fff;
+  }
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+  }
+  #countdown {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--fg);
+    font-family: var(--font, system-ui, sans-serif);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  #label {
+    margin: 0 0 0.4em;
+    font-size: min(6vw, 12vh);
+    opacity: 0.7;
+  }
+  #label:empty {
+    display: none;
+  }
+  #units {
+    display: flex;
+    gap: 4vw;
+  }
+  #units div {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3em;
+  }
+  #units span {
+    font-size: min(14vw, 40vh);
+    color: var(--accent, inherit);
+  }
+  #units small {
+    font-size: min(3vw, 8vh);
+    opacity: 0.6;
+  }
+</style>
+
+<script>
+  import { getRemaining, parseDateTime } from '../lib/countdown';
+  import { parseColor, parseEnum } from '../lib/params';
+  import { onEverySecond } from '../lib/time';
+
+  const FONTS = {
+    sans: 'system-ui, sans-serif',
+    serif: 'Georgia, "Times New Roman", serif',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    rounded: 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif',
+  } as const;
+  const THEMES = ['auto', 'light', 'dark'] as const;
+
+  const q = new URLSearchParams(location.search);
+  // Default target: the viewer's next New Year.
+  const target = parseDateTime(q, 'to', new Date(new Date().getFullYear() + 1, 0, 1));
+  const root = document.documentElement;
+  const box = document.getElementById('countdown')!;
+  const els = {
+    days: document.getElementById('d')!,
+    hours: document.getElementById('h')!,
+    minutes: document.getElementById('m')!,
+    seconds: document.getElementById('s')!,
+  };
+
+  const theme = parseEnum(q, 'theme', THEMES, 'auto');
+  if (theme !== 'auto') root.dataset.theme = theme;
+  box.style.setProperty('--font', FONTS[parseEnum(q, 'font', Object.keys(FONTS) as (keyof typeof FONTS)[], 'sans')]);
+  const accent = parseColor(q, 'accent', undefined);
+  if (accent) box.style.setProperty('--accent', accent);
+  document.getElementById('label')!.textContent = (q.get('label') ?? '').trim().slice(0, 80);
+
+  onEverySecond(() => {
+    const r = getRemaining(target, new Date());
+    els.days.textContent = String(r.days);
+    els.hours.textContent = String(r.hours).padStart(2, '0');
+    els.minutes.textContent = String(r.minutes).padStart(2, '0');
+    els.seconds.textContent = String(r.seconds).padStart(2, '0');
+  });
+</script>
