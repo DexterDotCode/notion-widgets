@@ -1,0 +1,90 @@
+---
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Breathing Orb</title>
+  </head>
+  <body>
+    <main>
+      <div id="orb" role="img" aria-label="Breathing orb: grows as you breathe in, shrinks as you breathe out"></div>
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --glow: 0.55;
+  }
+  :root[data-theme='light'] {
+    --glow: 0.45;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+      --glow: 0.7;
+    }
+  }
+  :root[data-theme='dark'] {
+    --glow: 0.7;
+  }
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+  }
+  main {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #orb {
+    --color: #5b9cff;
+    --pace: 8s;
+    width: min(80vw, 80vh);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--color) 55%, white), var(--color) 65%);
+    box-shadow: 0 0 min(12vw, 12vh) color-mix(in srgb, var(--color) calc(var(--glow) * 100%), transparent);
+    animation: breathe var(--pace) ease-in-out infinite;
+  }
+  @keyframes breathe {
+    0%,
+    100% {
+      transform: scale(0.45);
+      opacity: 0.6;
+    }
+    50% {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #orb {
+      animation: none;
+      transform: scale(0.75);
+    }
+  }
+</style>
+
+<script>
+  import { parseColor, parseEnum } from '../lib/params';
+
+  const THEMES = ['auto', 'light', 'dark'] as const;
+  /** Seconds per full breath (in and out). */
+  const PACES = { slow: 12, normal: 8, fast: 5 } as const;
+
+  const q = new URLSearchParams(location.search);
+  const orb = document.getElementById('orb')!;
+
+  const theme = parseEnum(q, 'theme', THEMES, 'auto');
+  if (theme !== 'auto') document.documentElement.dataset.theme = theme;
+  const color = parseColor(q, 'color', undefined);
+  if (color) orb.style.setProperty('--color', color);
+  orb.style.setProperty('--pace', `${PACES[parseEnum(q, 'pace', Object.keys(PACES) as (keyof typeof PACES)[], 'normal')]}s`);
+</script>
