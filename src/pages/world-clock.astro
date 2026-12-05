@@ -1,0 +1,145 @@
+---
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>World Clock</title>
+  </head>
+  <body>
+    <main id="clocks" aria-live="off"></main>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --fg: #111;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: #fff;
+    }
+  }
+  :root[data-theme='light'] {
+    --fg: #111;
+  }
+  :root[data-theme='dark'] {
+    --fg: #fff;
+  }
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+  }
+  #clocks {
+    --cols: 3;
+    --rows: 1;
+    --chars: 5;
+    height: 100%;
+    display: grid;
+    grid-template-columns: repeat(var(--cols), 1fr);
+    grid-template-rows: repeat(var(--rows), 1fr);
+    color: var(--fg);
+    font-family: var(--font, system-ui, sans-serif);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+    /* fit each cell by character count, capped by cell height */
+    font-size: min(calc(100vw / var(--cols) / var(--chars) * 1.4), calc(100vh / var(--rows) * 0.5));
+  }
+  .zone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .city {
+    font-size: 0.3em;
+    opacity: 0.7;
+  }
+  .time {
+    line-height: 1;
+  }
+  .dim {
+    color: var(--accent, inherit);
+  }
+  .period {
+    font-size: 0.4em;
+    margin-left: 0.25em;
+  }
+</style>
+
+<script>
+  import { parseBool, parseColor, parseEnum, parseTimeZone } from '../lib/params';
+  import { getClockTime, onEverySecond } from '../lib/time';
+
+  const FONTS = {
+    sans: 'system-ui, sans-serif',
+    serif: 'Georgia, "Times New Roman", serif',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    rounded: 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif',
+  } as const;
+  const THEMES = ['auto', 'light', 'dark'] as const;
+  const DEFAULT_ZONES = ['America/New_York', 'Europe/London', 'Asia/Tokyo'];
+  const MAX_ZONES = 6;
+
+  const q = new URLSearchParams(location.search);
+  const zones = (q.get('zones') ?? '')
+    .split(',')
+    .map((z) => parseTimeZone(new URLSearchParams({ z }), 'z'))
+    .filter((z): z is string => !!z)
+    .slice(0, MAX_ZONES);
+  if (!zones.length) zones.push(...DEFAULT_ZONES);
+
+  const h12 = parseBool(q, 'h12', false);
+  const showSeconds = parseBool(q, 'sec', false);
+  const root = document.documentElement;
+  const clocks = document.getElementById('clocks')!;
+
+  const theme = parseEnum(q, 'theme', THEMES, 'auto');
+  if (theme !== 'auto') root.dataset.theme = theme;
+  clocks.style.setProperty('--font', FONTS[parseEnum(q, 'font', Object.keys(FONTS) as (keyof typeof FONTS)[], 'sans')]);
+  const accent = parseColor(q, 'accent', undefined);
+  if (accent) clocks.style.setProperty('--accent', accent);
+
+  const cols = Math.min(zones.length, 3);
+  clocks.style.setProperty('--cols', String(cols));
+  clocks.style.setProperty('--rows', String(Math.ceil(zones.length / cols)));
+
+  const cells = zones.map((zone) => {
+    const el = document.createElement('div');
+    el.className = 'zone';
+    const city = document.createElement('span');
+    city.className = 'city';
+    city.textContent = zone.split('/').pop()!.replace(/_/g, ' ');
+    const time = document.createElement('span');
+    time.className = 'time';
+    const hm = document.createElement('span');
+    const s = document.createElement('span');
+    s.className = 'dim';
+    const p = document.createElement('span');
+    p.className = 'dim period';
+    time.append(hm, s, p);
+    el.append(city, time);
+    clocks.append(el);
+    return { zone, hm, s, p };
+  });
+
+  onEverySecond(() => {
+    const now = new Date();
+    let chars = 0;
+    for (const { zone, hm, s, p } of cells) {
+      const t = getClockTime(now, { timeZone: zone, h12, seconds: showSeconds });
+      hm.textContent = `${t.hours}:${t.minutes}`;
+      s.textContent = t.seconds && `:${t.seconds}`;
+      p.textContent = t.period;
+      chars = Math.max(chars, (hm.parentElement!.textContent ?? '').length);
+    }
+    clocks.style.setProperty('--chars', String(chars));
+  });
+</script>
