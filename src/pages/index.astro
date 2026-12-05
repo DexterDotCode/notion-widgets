@@ -1,5 +1,14 @@
 ---
 import { widgets } from '../lib/widgets';
+
+// Fail the build if a registry entry points at a page that does not exist.
+const pages = Object.keys(import.meta.glob('./**/*.astro'));
+for (const w of widgets) {
+  const file = `.${w.customizer}`;
+  if (!pages.includes(`${file}.astro`) && !pages.includes(`${file}/index.astro`)) {
+    throw new Error(`Widget "${w.name}": no page for customizer ${w.customizer}`);
+  }
+}
 ---
 <!doctype html>
 <html lang="en">
