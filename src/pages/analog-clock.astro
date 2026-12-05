@@ -1,0 +1,108 @@
+---
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Analog Clock</title>
+  </head>
+  <body>
+    <svg id="clock" viewBox="-50 -50 100 100" role="img" aria-label="Analog clock">
+      <circle class="face" r="48" />
+      <g class="ticks">
+        {Array.from({ length: 12 }, (_, i) => <line x1="0" y1="-42" x2="0" y2={i % 3 === 0 ? -36 : -39} transform={`rotate(${i * 30})`} />)}
+      </g>
+      <line id="h" class="hand" y2="-24" stroke-width="4" />
+      <line id="m" class="hand" y2="-36" stroke-width="2.5" />
+      <line id="s" class="second" y1="8" y2="-40" stroke-width="1" />
+      <circle class="pin" r="2.5" />
+    </svg>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --fg: #111;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: #fff;
+    }
+  }
+  :root[data-theme='light'] {
+    --fg: #111;
+  }
+  :root[data-theme='dark'] {
+    --fg: #fff;
+  }
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+  }
+  #clock {
+    display: block;
+    width: 100%;
+    height: 100%;
+    color: var(--fg);
+  }
+  .face {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+  }
+  .ticks line,
+  .hand {
+    stroke: currentColor;
+    stroke-linecap: round;
+  }
+  .ticks line {
+    stroke-width: 1.5;
+  }
+  .second {
+    stroke: var(--accent, currentColor);
+    stroke-linecap: round;
+  }
+  .pin {
+    fill: var(--accent, currentColor);
+  }
+  #clock[data-seconds='off'] .second {
+    display: none;
+  }
+</style>
+
+<script>
+  import { parseBool, parseColor, parseEnum, parseTimeZone } from '../lib/params';
+  import { getClockTime, onEverySecond } from '../lib/time';
+
+  const THEMES = ['auto', 'light', 'dark'] as const;
+
+  const q = new URLSearchParams(location.search);
+  const timeZone = parseTimeZone(q, 'tz');
+  const showSeconds = parseBool(q, 'sec', true);
+  const clock = document.getElementById('clock')!;
+  const hand = (id: string) => document.getElementById(id)!;
+
+  const theme = parseEnum(q, 'theme', THEMES, 'auto');
+  if (theme !== 'auto') document.documentElement.dataset.theme = theme;
+  const accent = parseColor(q, 'accent', undefined);
+  if (accent) clock.style.setProperty('--accent', accent);
+  clock.dataset.seconds = showSeconds ? 'on' : 'off';
+
+  const rotate = (id: string, deg: number) => hand(id).setAttribute('transform', `rotate(${deg})`);
+
+  onEverySecond(() => {
+    const t = getClockTime(new Date(), { timeZone, h12: false, seconds: true });
+    const h = Number(t.hours) % 12;
+    const m = Number(t.minutes);
+    const s = Number(t.seconds);
+    rotate('h', (h + m / 60) * 30);
+    rotate('m', (m + s / 60) * 6);
+    rotate('s', s * 6);
+    clock.setAttribute('aria-label', `${t.hours}:${t.minutes}`);
+  });
+</script>
