@@ -1,0 +1,230 @@
+---
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Flip Clock</title>
+  </head>
+  <body>
+    <main id="clock" role="timer" aria-live="off"></main>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --fg: #111;
+    --card: #e9e9e7;
+    --seam: #0003;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: #fff;
+      --card: #2b2b2b;
+      --seam: #0008;
+    }
+  }
+  :root[data-theme='light'] {
+    --fg: #111;
+    --card: #e9e9e7;
+    --seam: #0003;
+  }
+  :root[data-theme='dark'] {
+    --fg: #fff;
+    --card: #2b2b2b;
+    --seam: #0008;
+  }
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+  }
+  #clock {
+    --units: 4;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--fg);
+    font-family: var(--font, system-ui, sans-serif);
+    font-weight: 700;
+    line-height: 1;
+    /* 1em = one digit card width; fit by width, capped by height */
+    font-size: min(calc(100vw / var(--units)), 45vh);
+  }
+  .group {
+    display: flex;
+    gap: 0.06em;
+  }
+  .sep {
+    margin: 0 0.12em;
+    width: 0.1em;
+    height: 0.1em;
+    border-radius: 50%;
+    background: var(--fg);
+    box-shadow: 0 0.35em 0 var(--fg);
+    transform: translateY(-0.175em);
+    opacity: 0.8;
+  }
+  .period {
+    font-size: 0.3em;
+    margin-left: 0.5em;
+    align-self: flex-end;
+    margin-bottom: 0.35em;
+  }
+  .card {
+    position: relative;
+    width: 0.8em;
+    height: 1.2em;
+    perspective: 5em;
+    font-size: 1em;
+  }
+  .half,
+  .flap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 50%;
+    overflow: hidden;
+    background: var(--card);
+    backface-visibility: hidden;
+  }
+  .half > span,
+  .flap > span {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1.2em;
+    line-height: 1.2em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .top,
+  .flap.ft {
+    top: 0;
+    border-radius: 0.1em 0.1em 0 0;
+    border-bottom: 1px solid var(--seam);
+    transform-origin: bottom;
+  }
+  .bot,
+  .flap.fb {
+    bottom: 0;
+    border-radius: 0 0 0.1em 0.1em;
+    transform-origin: top;
+  }
+  .bot > span,
+  .flap.fb > span {
+    bottom: 0;
+  }
+  .flap.fb {
+    transform: rotateX(90deg);
+  }
+  .card.flipping .flap.ft {
+    animation: fold 0.3s ease-in forwards;
+  }
+  .card.flipping .flap.fb {
+    animation: unfold 0.3s 0.3s ease-out forwards;
+  }
+  @keyframes fold {
+    to {
+      transform: rotateX(-90deg);
+    }
+  }
+  @keyframes unfold {
+    from {
+      transform: rotateX(90deg);
+    }
+    to {
+      transform: rotateX(0);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .card.flipping .flap {
+      animation: none;
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  import { parseBool, parseColor, parseEnum, parseTimeZone } from '../lib/params';
+  import { getClockTime, onEverySecond } from '../lib/time';
+
+  const FONTS = {
+    sans: 'system-ui, sans-serif',
+    serif: 'Georgia, "Times New Roman", serif',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    rounded: 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif',
+  } as const;
+  const THEMES = ['auto', 'light', 'dark'] as const;
+
+  const q = new URLSearchParams(location.search);
+  const format = {
+    timeZone: parseTimeZone(q, 'tz'),
+    h12: parseBool(q, 'h12', false),
+    seconds: parseBool(q, 'sec', false),
+  };
+  const root = document.documentElement;
+  const clock = document.getElementById('clock')!;
+
+  const theme = parseEnum(q, 'theme', THEMES, 'auto');
+  if (theme !== 'auto') root.dataset.theme = theme;
+  clock.style.setProperty('--font', FONTS[parseEnum(q, 'font', Object.keys(FONTS) as (keyof typeof FONTS)[], 'sans')]);
+  const accent = parseColor(q, 'accent', undefined);
+  if (accent) root.style.setProperty('--fg', accent);
+
+  // Fixed layout for this format: HH:MM[:SS][ AM/PM]. Cards are per digit.
+  const pairs = format.seconds ? 3 : 2;
+  const cards: HTMLElement[] = [];
+  for (let i = 0; i < pairs; i++) {
+    if (i) clock.append(Object.assign(document.createElement('div'), { className: 'sep', ariaHidden: 'true' }));
+    const group = Object.assign(document.createElement('div'), { className: 'group' });
+    for (let d = 0; d < 2; d++) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML =
+        '<div class="half top"><span></span></div><div class="half bot"><span></span></div>' +
+        '<div class="flap ft"><span></span></div><div class="flap fb"><span></span></div>';
+      group.append(card);
+      cards.push(card);
+    }
+    clock.append(group);
+  }
+  const period = Object.assign(document.createElement('div'), { className: 'period' });
+  if (format.h12) clock.append(period);
+  // digit widths + gaps + separators + period
+  clock.style.setProperty('--units', String(pairs * 1.7 + (pairs - 1) * 0.35 + (format.h12 ? 1.4 : 0)));
+
+  const set = (el: Element, sel: string, v: string) => {
+    el.querySelector(sel + ' span')!.textContent = v;
+  };
+  function show(card: HTMLElement, digit: string) {
+    if (card.dataset.d === digit) return;
+    const first = card.dataset.d === undefined;
+    const old = card.dataset.d ?? digit;
+    card.dataset.d = digit;
+    set(card, '.top', digit);
+    set(card, '.bot', first ? digit : old); // bottom keeps old until the new flap lands
+    set(card, '.ft', old);
+    set(card, '.fb', digit);
+    if (first) return;
+    card.classList.remove('flipping');
+    void card.offsetWidth; // restart animation
+    card.classList.add('flipping');
+    setTimeout(() => {
+      if (card.dataset.d === digit) set(card, '.bot', digit);
+    }, 600);
+  }
+
+  onEverySecond(() => {
+    const t = getClockTime(new Date(), format);
+    const digits = (t.hours + t.minutes + t.seconds).split('');
+    cards.forEach((c, i) => show(c, digits[i] ?? ''));
+    period.textContent = t.period;
+    clock.setAttribute('aria-label', `${t.hours}:${t.minutes}${t.seconds && ':' + t.seconds} ${t.period}`.trim());
+  });
+</script>
