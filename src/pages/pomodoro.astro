@@ -1,0 +1,167 @@
+---
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Pomodoro Timer</title>
+  </head>
+  <body>
+    <main id="timer">
+      <div id="phase"></div>
+      <div id="time" role="timer" aria-live="off"></div>
+      <div id="buttons">
+        <button id="toggle" type="button">Start</button>
+        <button id="skip" type="button">Skip</button>
+        <button id="reset" type="button">Reset</button>
+      </div>
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --fg: #111;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: #fff;
+    }
+  }
+  :root[data-theme='light'] {
+    --fg: #111;
+  }
+  :root[data-theme='dark'] {
+    --fg: #fff;
+  }
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+  }
+  #timer {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2vmin;
+    color: var(--fg);
+    font-family: var(--font, system-ui, sans-serif);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  #phase {
+    font-size: min(6vw, 10vh);
+    color: var(--accent, inherit);
+  }
+  #time {
+    font-size: min(24vw, 45vh);
+  }
+  #buttons {
+    display: flex;
+    gap: 2vmin;
+  }
+  #buttons button {
+    font: inherit;
+    font-size: max(14px, min(4vw, 7vh));
+    min-height: 44px;
+    padding: 0 1em;
+    color: var(--fg);
+    background: transparent;
+    border: 1px solid currentColor;
+    border-radius: 0.5em;
+    cursor: pointer;
+  }
+  #buttons button:focus-visible {
+    outline: 2px solid var(--accent, currentColor);
+    outline-offset: 2px;
+  }
+</style>
+
+<script>
+  import { parseColor, parseEnum } from '../lib/params';
+  import { PHASE_LABEL, formatRemaining, nextPhase, parseWholeNumber, type Phase } from '../lib/pomodoro';
+  import { onEverySecond } from '../lib/time';
+
+  const FONTS = {
+    sans: 'system-ui, sans-serif',
+    serif: 'Georgia, "Times New Roman", serif',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    rounded: 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif',
+  } as const;
+  const THEMES = ['auto', 'light', 'dark'] as const;
+
+  const q = new URLSearchParams(location.search);
+  const minutes: Record<Phase, number> = {
+    work: parseWholeNumber(q, 'work', 25, 1, 180),
+    short: parseWholeNumber(q, 'short', 5, 1, 60),
+    long: parseWholeNumber(q, 'long', 15, 1, 120),
+  };
+  const rounds = parseWholeNumber(q, 'rounds', 4, 1, 12);
+
+  const root = document.documentElement;
+  const timer = document.getElementById('timer')!;
+  const phaseEl = document.getElementById('phase')!;
+  const timeEl = document.getElementById('time')!;
+  const toggle = document.getElementById('toggle')!;
+
+  const theme = parseEnum(q, 'theme', THEMES, 'auto');
+  if (theme !== 'auto') root.dataset.theme = theme;
+  timer.style.setProperty('--font', FONTS[parseEnum(q, 'font', Object.keys(FONTS) as (keyof typeof FONTS)[], 'sans')]);
+  const accent = parseColor(q, 'accent', undefined);
+  if (accent) timer.style.setProperty('--accent', accent);
+
+  let phase: Phase = 'work';
+  let focusDone = 0;
+  let remaining = minutes.work * 60_000;
+  /** Wall-clock end of the running phase; null while paused. Using it keeps time right if the tab is throttled. */
+  let endAt: number | null = null;
+
+  function setPhase(next: Phase) {
+    phase = next;
+    remaining = minutes[next] * 60_000;
+    endAt = null;
+  }
+
+  function render() {
+    const ms = endAt === null ? remaining : endAt - Date.now();
+    phaseEl.textContent = PHASE_LABEL[phase];
+    timeEl.textContent = formatRemaining(ms);
+    toggle.textContent = endAt === null ? 'Start' : 'Pause';
+    document.title = `${formatRemaining(ms)} · ${PHASE_LABEL[phase]}`;
+  }
+
+  /** Moves to the next phase and keeps running, so a full cycle needs one Start. */
+  function advance(keepRunning: boolean) {
+    if (phase === 'work') focusDone += 1;
+    setPhase(nextPhase(phase, focusDone, rounds));
+    if (keepRunning) endAt = Date.now() + remaining;
+  }
+
+  toggle.addEventListener('click', () => {
+    if (endAt === null) endAt = Date.now() + remaining;
+    else {
+      remaining = endAt - Date.now();
+      endAt = null;
+    }
+    render();
+  });
+  document.getElementById('skip')!.addEventListener('click', () => {
+    advance(endAt !== null);
+    render();
+  });
+  document.getElementById('reset')!.addEventListener('click', () => {
+    setPhase(phase);
+    render();
+  });
+
+  onEverySecond(() => {
+    if (endAt !== null && endAt - Date.now() <= 0) advance(true);
+    render();
+  });
+</script>
