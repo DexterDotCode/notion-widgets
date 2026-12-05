@@ -1,0 +1,116 @@
+---
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Life Progress</title>
+  </head>
+  <body>
+    <main id="life">
+      <div id="percent"></div>
+      <div id="bar" role="progressbar" aria-label="Life progress" aria-valuemin="0" aria-valuemax="100"><div id="fill"></div></div>
+      <div id="caption"></div>
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --fg: #111;
+    --track: #1112;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: #fff;
+      --track: #fff3;
+    }
+  }
+  :root[data-theme='light'] {
+    --fg: #111;
+    --track: #1112;
+  }
+  :root[data-theme='dark'] {
+    --fg: #fff;
+    --track: #fff3;
+  }
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+  }
+  #life {
+    height: 100%;
+    box-sizing: border-box;
+    padding: 4vmin 6vw;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2vmin;
+    color: var(--fg);
+    font-family: system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  #percent {
+    font-size: min(22vw, 45vh);
+    font-weight: 700;
+    line-height: 1;
+  }
+  #bar {
+    height: min(4vh, 4vw);
+    min-height: 6px;
+    border-radius: 999px;
+    background: var(--track);
+    overflow: hidden;
+  }
+  #fill {
+    height: 100%;
+    width: 0;
+    background: var(--accent, currentColor);
+    border-radius: 999px;
+  }
+  #caption {
+    font-size: min(5vw, 12vh);
+    opacity: 0.7;
+  }
+</style>
+
+<script>
+  import { parseColor, parseEnum } from '../lib/params';
+  import { getLifeProgress, parseBirthDate, parseIntInRange } from '../lib/life';
+
+  const q = new URLSearchParams(location.search);
+  const theme = parseEnum(q, 'theme', ['auto', 'light', 'dark'] as const, 'auto');
+  if (theme !== 'auto') document.documentElement.dataset.theme = theme;
+  const accent = parseColor(q, 'accent', undefined);
+  if (accent) document.getElementById('life')!.style.setProperty('--accent', accent);
+
+  const percent = document.getElementById('percent')!;
+  const bar = document.getElementById('bar')!;
+  const fill = document.getElementById('fill')!;
+  const caption = document.getElementById('caption')!;
+
+  const birth = parseBirthDate(q.get('birth'));
+  const expectancy = parseIntInRange(q.get('age'), 1, 130, 80);
+
+  function render() {
+    if (!birth) {
+      percent.textContent = '–';
+      caption.textContent = 'Add ?birth=YYYY-MM-DD to the link';
+      return;
+    }
+    const { fraction, yearsLived } = getLifeProgress(birth, expectancy, new Date());
+    const pct = fraction * 100;
+    percent.textContent = `${pct.toFixed(1)}%`;
+    fill.style.width = `${pct}%`;
+    bar.setAttribute('aria-valuenow', pct.toFixed(1));
+    caption.textContent = `${yearsLived} of ${expectancy} years`;
+  }
+  render();
+  // Progress moves slowly; once an hour is plenty.
+  if (birth) setInterval(render, 3_600_000);
+</script>
