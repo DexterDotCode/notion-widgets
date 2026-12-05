@@ -1,13 +1,43 @@
 ---
+import { widgets } from '../lib/widgets';
+
+// Fail the build if a registry entry points at a page that does not exist.
+const pages = Object.keys(import.meta.glob('./**/*.astro'));
+for (const w of widgets) {
+  const file = `.${w.customizer}`;
+  if (!pages.includes(`${file}.astro`) && !pages.includes(`${file}/index.astro`)) {
+    throw new Error(`Widget "${w.name}": no page for customizer ${w.customizer}`);
+  }
+}
 ---
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title>Notion Widgets</title>
   </head>
   <body>
-    <h1>Notion Widgets</h1>
-    <p>Free, open-source widgets you can embed in Notion.</p>
+    <main>
+      <h1>Notion Widgets</h1>
+      <p>Free, open-source widgets you can embed in Notion. No account, no tracking.</p>
+      <ul>
+        {widgets.map((w) => (
+          <li>
+            <a href={w.customizer}>{w.name}</a>
+            <p>{w.description}</p>
+          </li>
+        ))}
+      </ul>
+    </main>
   </body>
 </html>
+
+<style>
+  body { margin: 0; font: 16px/1.4 system-ui, sans-serif; }
+  main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
+  ul { list-style: none; padding: 0; }
+  li { margin: 1rem 0; }
+  li p { margin: 0.25rem 0 0; }
+</style>
